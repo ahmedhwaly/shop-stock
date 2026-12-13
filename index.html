@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Crate: shop stock tracker</title>
+<style>
+:root{--bg:#eef1ee;--card:#fff;--ink:#17211d;--mute:#5a6761;--line:#cdd5d0;--go:#0f6b5c;--onGo:#fff;--old:#f2c14e;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111815;--card:#1a2420;--ink:#e8eeea;--mute:#9daba4;--line:#304039;--go:#5fc7b0;--onGo:#0d1714;--old:#a87d17;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111815;--card:#1a2420;--ink:#e8eeea;--mute:#9daba4;--line:#304039;--go:#5fc7b0;--onGo:#0d1714;--old:#a87d17;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:20px 16px}
+h1{margin:0 0 16px;font-size:2rem}h2{font-size:1.15rem;margin:28px 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.stat,.item,details{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px}
+.stat b{display:block;font-size:1.35rem}.stat,.meta{color:var(--mute);font-size:.9rem}.stat b{color:var(--ink)}
+input,select,button,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:9px;width:100%}
+button{cursor:pointer;width:auto}.main{background:var(--go);color:var(--onGo);border-color:var(--go)}
+label{font-size:.85rem;color:var(--mute)}summary{cursor:pointer;font-weight:600}
+form{margin-top:12px}.item{margin-top:8px}.item.old{border-left:8px solid var(--old)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center}.row>input,.row>select{flex:1;min-width:130px}
+#msg{color:var(--go);min-height:1.4em;margin:8px 0 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Crate</h1>
+<div class="grid" id="stats"></div>
+<p id="msg" role="status"></p>
+<details open><summary>Add an item</summary>
+<form id="add">
+<div class="grid">
+<label>Type<select name="type"><option>Vinyl</option><option>Cassette</option><option>Other vintage</option></select></label>
+<label>Title<input name="title" required></label>
+<label>Artist or maker<input name="artist"></label>
+<label>Condition<select name="cond"><option>Mint</option><option>Very good</option><option selected>Good</option><option>Fair</option></select></label>
+<label>Cost (EGP)<input name="cost" type="number" min="0" step="any" required></label>
+<label>Price (EGP)<input name="price" type="number" min="0" step="any" required></label>
+<label>Date it came in<input name="date" type="date" required></label>
+</div>
+<div class="row"><button class="main">Add item</button></div>
+</form></details>
+<h2>Stock</h2>
+<div class="row"><input id="q" placeholder="Search title, artist or number" aria-label="Search"><select id="view" aria-label="Show"><option value="in">In stock</option><option value="old">Over 90 days</option><option value="sold">Sold</option></select></div>
+<div id="list"></div>
+<h2>Backup</h2>
+<details><summary>Copy or restore your data</summary>
+<p class="meta">Data stays in this browser only. Save a copy somewhere safe each week.</p>
+<textarea id="box" rows="4" aria-label="Backup text"></textarea>
+<div class="row"><button id="copy">Copy backup</button><button id="restore">Restore from the box</button></div>
+</details>
+</main>
+<script>
+const $=s=>document.querySelector(s),KEY='crate-items';
+let items=[],confirmId=null,canSave=true;
+try{items=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){canSave=false}
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const egp=n=>Math.round(n).toLocaleString('en')+' EGP';
+const age=i=>Math.floor((new Date(today())-new Date(i.date))/864e5);
+function say(t){$('#msg').textContent=t}
+function save(t){
+ try{if(!canSave)throw 0;localStorage.setItem(KEY,JSON.stringify(items));say(t)}
+ catch(e){say('Not saved on this device. Copy a backup before closing.')}
+ draw()
+}
+function draw(){
+ const stock=items.filter(i=>!i.sold),month=items.filter(i=>i.sold&&i.sold.startsWith(today().slice(0,7))),sum=(a,f)=>a.reduce((t,i)=>t+f(i),0);
+ $('#stats').innerHTML=[['Items in stock',stock.length],['Money tied up',egp(sum(stock,i=>i.cost))],['Sales this month',egp(sum(month,i=>i.got))],['Profit on those sales',egp(sum(month,i=>i.got-i.cost))],['Over 90 days',stock.filter(i=>age(i)>90).length]].map(([a,b])=>`<div class="stat">${a}<b>${b}</b></div>`).join('');
+ const v=$('#view').value,q=$('#q').value.toLowerCase();
+ const shown=items.filter(i=>(v==='sold'?i.sold:!i.sold&&(v==='in'||age(i)>90))&&`#${i.id} ${i.title} ${i.artist}`.toLowerCase().includes(q));
+ $('#list').innerHTML=shown.map(i=>`<div class="item ${!i.sold&&age(i)>90?'old':''}" data-id="${+i.id}"><strong>#${+i.id} ${esc(i.title)}</strong> ${esc(i.artist)}<div class="meta">${esc(i.type)}, ${esc(i.cond)}. Cost ${egp(i.cost)}, price ${egp(i.price)}. ${i.sold?'Sold '+esc(i.sold)+' for '+egp(i.got):age(i)+' days in stock'}</div><div class="row">${i.sold?'<button data-a="undo">Undo sale</button>':`<input type="number" min="0" step="any" value="${+i.price}" aria-label="Sale price"><button class="main" data-a="sell">Mark sold</button>`}<button data-a="del">${confirmId===i.id?'Tap again to delete':'Delete'}</button></div></div>`).join('')||'<p class="meta">Nothing here yet. Add an item or change the search.</p>';
+}
+const f=$('#add');f.date.value=today();
+f.onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));
+ items.unshift({...d,cost:+d.cost,price:+d.price,id:items.reduce((m,i)=>Math.max(m,i.id),0)+1});
+ f.title.value=f.artist.value=f.cost.value=f.price.value='';save('Item added');f.title.focus()};
+$('#list').onclick=e=>{const a=e.target.dataset.a;if(!a)return;const box=e.target.closest('.item'),i=items.find(x=>x.id==box.dataset.id);
+ if(a==='sell'){const val=box.querySelector('input').value;if(val==='')return say('Enter the sale price first.');i.got=+val;i.sold=today();save('Marked sold')}
+ else if(a==='undo'){delete i.sold;delete i.got;save('Sale undone')}
+ else if(confirmId!==i.id){confirmId=i.id;draw()}
+ else{items=items.filter(x=>x!==i);confirmId=null;save('Item deleted')}};
+$('#q').oninput=$('#view').onchange=draw;
+$('#copy').onclick=async()=>{const b=$('#box');b.value=JSON.stringify(items);b.select();try{await navigator.clipboard.writeText(b.value);say('Backup copied')}catch(e){say('Copy the selected text yourself.')}};
+let armed=false;
+$('#restore').onclick=()=>{let d;try{d=JSON.parse($('#box').value);if(!Array.isArray(d)||!d.every(i=>i&&i.id&&i.date))throw 0}catch(e){return say('That is not a valid backup.')}
+ if(!armed){armed=true;return say('This replaces all current items. Tap restore again to confirm.')}
+ armed=false;items=d;canSave=true;save('Backup restored')};
+draw();
+</script>
+</body>
+</html>
