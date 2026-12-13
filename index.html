@@ -22,45 +22,64 @@ label{font-size:.85rem;color:var(--mute)}summary{cursor:pointer;font-weight:600}
 form{margin-top:12px}.item{margin-top:8px}.item.old{border-left:8px solid var(--old)}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center}.row>input,.row>select{flex:1;min-width:130px}
 #msg{color:var(--go);min-height:1.4em;margin:8px 0 0}
+img{max-width:110px;max-height:110px;border-radius:6px}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;max-width:min(420px,92vw);padding:20px}dialog::backdrop{background:#0009}dialog h2{margin-top:0}li{margin:6px 0}
 </style>
 </head>
 <body>
 <main>
-<h1>Crate</h1>
+<div class="row" style="justify-content:space-between"><h1>Crate</h1><button id="lang">العربية</button></div>
+<p id="remind" class="item old" hidden></p>
 <div class="grid" id="stats"></div>
 <p id="msg" role="status"></p>
 <details open><summary>Add an item</summary>
 <form id="add">
 <div class="grid">
-<label>Type<select name="type"><option>Vinyl</option><option>Cassette</option><option>Other vintage</option></select></label>
+<label>Type<select name="type"><option value="Vinyl">Vinyl</option><option value="Cassette">Cassette</option><option value="Other vintage">Other vintage</option></select></label>
 <label>Title<input name="title" required></label>
 <label>Artist or maker<input name="artist"></label>
-<label>Condition<select name="cond"><option>Mint</option><option>Very good</option><option selected>Good</option><option>Fair</option></select></label>
+<label>Condition<select name="cond"><option value="Mint">Mint</option><option value="Very good">Very good</option><option value="Good" selected>Good</option><option value="Fair">Fair</option></select></label>
 <label>Cost (EGP)<input name="cost" type="number" min="0" step="any" required></label>
 <label>Price (EGP)<input name="price" type="number" min="0" step="any" required></label>
 <label>Date it came in<input name="date" type="date" required></label>
 </div>
-<div class="row"><button class="main">Add item</button></div>
+<div class="row"><label>Photo<input id="photo" type="file" accept="image/*" capture="environment"></label></div>
+<div class="row"><img id="preview" alt="Item photo" hidden><button type="button" id="nophoto" hidden>Remove photo</button></div>
+<div class="row"><button class="main" id="submit">Add item</button><button type="button" id="cancel" hidden>Cancel</button></div>
 </form></details>
 <h2>Stock</h2>
 <div class="row"><input id="q" placeholder="Search title, artist or number" aria-label="Search"><select id="view" aria-label="Show"><option value="in">In stock</option><option value="old">Over 90 days</option><option value="sold">Sold</option></select></div>
 <div id="list"></div>
+<div class="row"><button id="csv">Export to Excel</button></div>
 <h2>Backup</h2>
 <details><summary>Copy or restore your data</summary>
 <p class="meta">Data stays in this browser only. Save a copy somewhere safe each week.</p>
 <textarea id="box" rows="4" aria-label="Backup text"></textarea>
 <div class="row"><button id="copy">Copy backup</button><button id="restore">Restore from the box</button></div>
+<div class="row"><button id="dl">Download backup file</button><label>Load backup file<input id="file" type="file" accept=".json,application/json"></label></div>
 </details>
+<dialog id="welcome" aria-labelledby="wt"><h2 id="wt">Welcome to Crate</h2><p><strong>Less searching, more selling.</strong></p><ul><li>Add items with a photo, price and condition</li><li>Fix details and mark sales in a few taps</li><li>Find any item by name, artist or number</li><li>See your sales, profit and slow sellers</li><li>Export to Excel and keep a backup</li><li>Work in English or Arabic</li></ul><p class="meta">Your stock stays in this browser, so use the same device.</p>
+<div class="row"><button class="main" id="start">Let's start</button><button id="wlang">العربية</button></div></dialog>
 </main>
 <script>
 const $=s=>document.querySelector(s),KEY='crate-items';
-let items=[],confirmId=null,canSave=true;
+let items=[],confirmId=null,canSave=true,editId=null;
 try{items=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){canSave=false}
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const egp=n=>Math.round(n).toLocaleString('en')+' EGP';
 const age=i=>Math.floor((new Date(today())-new Date(i.date))/864e5);
-function say(t){$('#msg').textContent=t}
+const AR={'Add an item':'إضافة صنف','Type':'النوع','Title':'الاسم','Artist or maker':'الفنان أو الصانع','Condition':'الحالة','Cost (EGP)':'التكلفة (ج.م)','Price (EGP)':'السعر (ج.م)','Date it came in':'تاريخ الوصول','Vinyl':'أسطوانة','Cassette':'شريط كاسيت','Other vintage':'تحف أخرى','Mint':'ممتازة','Very good':'جيدة جدًا','Good':'جيدة','Fair':'مقبولة','Photo':'صورة','Remove photo':'حذف الصورة','Add item':'إضافة','Save changes':'حفظ التعديلات','Cancel':'إلغاء','Stock':'المخزون','In stock':'متوفر','Over 90 days':'أكثر من ٩٠ يومًا','Sold':'مباع','Export to Excel':'تصدير إلى إكسل','Backup':'نسخة احتياطية','Copy or restore your data':'نسخ البيانات أو استعادتها','Data stays in this browser only. Save a copy somewhere safe each week.':'البيانات محفوظة في هذا المتصفح فقط. احفظ نسخة كل أسبوع.','Copy backup':'نسخ','Restore from the box':'استعادة من المربع','Download backup file':'تنزيل ملف النسخة','Load backup file':'تحميل ملف النسخة','Items in stock':'أصناف متوفرة','Money tied up':'رأس المال المحبوس','Sales this month':'مبيعات الشهر','Profit on those sales':'ربح المبيعات','Search title, artist or number':'ابحث بالاسم أو الفنان أو الرقم','Cost':'التكلفة','Price':'السعر','Sold on':'بيع في','for':'بسعر','days in stock':'يوم في المخزون','Undo sale':'إلغاء البيع','Mark sold':'تم البيع','Edit':'تعديل','Delete':'حذف','Tap again to delete':'اضغط مرة أخرى للحذف','Nothing here yet. Add an item or change the search.':'لا توجد أصناف. أضف صنفًا أو غيّر البحث.','Back up your data: no backup in the last 7 days.':'احفظ نسخة احتياطية: لم تُحفظ نسخة منذ ٧ أيام.','Item added':'تمت الإضافة','Changes saved':'تم حفظ التعديلات','Edit cancelled':'تم إلغاء التعديل','Marked sold':'تم تسجيل البيع','Sale undone':'تم إلغاء البيع','Item deleted':'تم الحذف','Not saved on this device. Copy a backup before closing.':'لم يتم الحفظ على هذا الجهاز. انسخ البيانات قبل الإغلاق.','Enter the sale price first.':'أدخل سعر البيع أولًا.','Backup copied':'تم النسخ','Copy the selected text yourself.':'انسخ النص المحدد بنفسك.','That is not a valid backup.':'النسخة غير صالحة.','This replaces all current items. Tap restore again to confirm.':'سيتم استبدال كل الأصناف. اضغط استعادة مرة أخرى للتأكيد.','Backup restored':'تمت الاستعادة','Backup loaded. Tap restore.':'تم تحميل الملف. اضغط استعادة.','Editing item':'تعديل الصنف','Photo could not be read.':'تعذر قراءة الصورة.'};
+Object.assign(AR,{"Welcome to Crate":"أهلًا بك في Crate","Less searching, more selling.":"بحث أقل، وبيع أكثر.","Add items with a photo, price and condition":"أضف الأصناف بالصورة والسعر والحالة","Fix details and mark sales in a few taps":"عدّل البيانات وسجّل البيع بضغطات قليلة","Find any item by name, artist or number":"اعثر على أي صنف بالاسم أو الفنان أو الرقم","See your sales, profit and slow sellers":"تابع المبيعات والأرباح والأصناف الراكدة","Export to Excel and keep a backup":"صدّر إلى إكسل واحتفظ بنسخة احتياطية","Work in English or Arabic":"استخدمه بالعربية أو الإنجليزية","Your stock stays in this browser, so use the same device.":"المخزون محفوظ في هذا المتصفح، فاستخدم نفس الجهاز.","Let's start":"هيا نبدأ"});
+const get=k=>{try{return localStorage.getItem(k)}catch(e){return null}},put=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+let lang=get('crate-lang')||'en',photo='';
+const t=k=>lang==='ar'&&AR[k]||k;
+const okImg=p=>/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(p||'');
+const nodes=[],walk=document.createTreeWalker($('main'),4);
+for(let n;n=walk.nextNode();){const k=n.nodeValue.trim();if(AR[k])nodes.push([n,k])}
+function translate(){document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';
+ nodes.forEach(([n,k])=>n.nodeValue=t(k));$('#q').placeholder=t('Search title, artist or number');$('#lang').textContent=$('#wlang').textContent=lang==='ar'?'English':'العربية'}
+function say(m){$('#msg').textContent=t(m)}
 function save(t){
  try{if(!canSave)throw 0;localStorage.setItem(KEY,JSON.stringify(items));say(t)}
  catch(e){say('Not saved on this device. Copy a backup before closing.')}
@@ -68,27 +87,51 @@ function save(t){
 }
 function draw(){
  const stock=items.filter(i=>!i.sold),month=items.filter(i=>i.sold&&i.sold.startsWith(today().slice(0,7))),sum=(a,f)=>a.reduce((t,i)=>t+f(i),0);
- $('#stats').innerHTML=[['Items in stock',stock.length],['Money tied up',egp(sum(stock,i=>i.cost))],['Sales this month',egp(sum(month,i=>i.got))],['Profit on those sales',egp(sum(month,i=>i.got-i.cost))],['Over 90 days',stock.filter(i=>age(i)>90).length]].map(([a,b])=>`<div class="stat">${a}<b>${b}</b></div>`).join('');
+ $('#stats').innerHTML=[['Items in stock',stock.length],['Money tied up',egp(sum(stock,i=>i.cost))],['Sales this month',egp(sum(month,i=>i.got))],['Profit on those sales',egp(sum(month,i=>i.got-i.cost))],['Over 90 days',stock.filter(i=>age(i)>90).length]].map(([a,b])=>`<div class="stat">${t(a)}<b>${b}</b></div>`).join('');
  const v=$('#view').value,q=$('#q').value.toLowerCase();
  const shown=items.filter(i=>(v==='sold'?i.sold:!i.sold&&(v==='in'||age(i)>90))&&`#${i.id} ${i.title} ${i.artist}`.toLowerCase().includes(q));
- $('#list').innerHTML=shown.map(i=>`<div class="item ${!i.sold&&age(i)>90?'old':''}" data-id="${+i.id}"><strong>#${+i.id} ${esc(i.title)}</strong> ${esc(i.artist)}<div class="meta">${esc(i.type)}, ${esc(i.cond)}. Cost ${egp(i.cost)}, price ${egp(i.price)}. ${i.sold?'Sold '+esc(i.sold)+' for '+egp(i.got):age(i)+' days in stock'}</div><div class="row">${i.sold?'<button data-a="undo">Undo sale</button>':`<input type="number" min="0" step="any" value="${+i.price}" aria-label="Sale price"><button class="main" data-a="sell">Mark sold</button>`}<button data-a="del">${confirmId===i.id?'Tap again to delete':'Delete'}</button></div></div>`).join('')||'<p class="meta">Nothing here yet. Add an item or change the search.</p>';
+ $('#list').innerHTML=shown.map(i=>`<div class="item ${!i.sold&&age(i)>90?'old':''}" data-id="${+i.id}">${okImg(i.photo)?`<img src="${i.photo}" alt=""><br>`:''}<strong>#${+i.id} ${esc(i.title)}</strong> ${esc(i.artist)}<div class="meta">${esc(t(i.type))}, ${esc(t(i.cond))}. ${t('Cost')} ${egp(i.cost)}, ${t('Price')} ${egp(i.price)}. ${i.sold?t('Sold on')+' '+esc(i.sold)+' '+t('for')+' '+egp(i.got):age(i)+' '+t('days in stock')}</div><div class="row">${i.sold?`<button data-a="undo">${t('Undo sale')}</button>`:`<input type="number" min="0" step="any" value="${+i.price}" aria-label="Sale price"><button class="main" data-a="sell">${t('Mark sold')}</button>`}<button data-a="edit">${t('Edit')}</button><button data-a="del">${t(confirmId===i.id?'Tap again to delete':'Delete')}</button></div></div>`).join('')||`<p class="meta">${t('Nothing here yet. Add an item or change the search.')}</p>`;
+ $('#remind').textContent=t('Back up your data: no backup in the last 7 days.');
+ $('#remind').hidden=!(items.length&&Date.now()-(+get('crate-backup')||0)>6048e5);
 }
 const f=$('#add');f.date.value=today();
-f.onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));
- items.unshift({...d,cost:+d.cost,price:+d.price,id:items.reduce((m,i)=>Math.max(m,i.id),0)+1});
- f.title.value=f.artist.value=f.cost.value=f.price.value='';save('Item added');f.title.focus()};
+function reset(){editId=null;f.reset();setPhoto('');f.date.value=today();$('#submit').textContent=t('Add item');$('#cancel').hidden=true}
+$('#cancel').onclick=()=>{reset();say('Edit cancelled')};
+f.onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));d.cost=+d.cost;d.price=+d.price;
+ delete d.photo;d.photo=photo;
+ const old=items.find(i=>i.id===editId);
+ if(old)Object.assign(old,d);else items.unshift({...d,id:items.reduce((m,i)=>Math.max(m,i.id),0)+1});
+ reset();save(old?'Changes saved':'Item added')};
 $('#list').onclick=e=>{const a=e.target.dataset.a;if(!a)return;const box=e.target.closest('.item'),i=items.find(x=>x.id==box.dataset.id);
- if(a==='sell'){const val=box.querySelector('input').value;if(val==='')return say('Enter the sale price first.');i.got=+val;i.sold=today();save('Marked sold')}
+ if(a==='edit'){editId=i.id;for(const k of ['type','title','artist','cond','cost','price','date'])f[k].value=i[k]??'';$('#submit').textContent=t('Save changes');setPhoto(okImg(i.photo)?i.photo:'');$('#cancel').hidden=false;f.closest('details').open=true;f.scrollIntoView();f.title.focus();say(t('Editing item')+' #'+i.id)}
+ else if(a==='sell'){const val=box.querySelector('input').value;if(val==='')return say('Enter the sale price first.');i.got=+val;i.sold=today();save('Marked sold')}
  else if(a==='undo'){delete i.sold;delete i.got;save('Sale undone')}
  else if(confirmId!==i.id){confirmId=i.id;draw()}
- else{items=items.filter(x=>x!==i);confirmId=null;save('Item deleted')}};
+ else{items=items.filter(x=>x!==i);if(editId===i.id)reset();confirmId=null;save('Item deleted')}};
 $('#q').oninput=$('#view').onchange=draw;
-$('#copy').onclick=async()=>{const b=$('#box');b.value=JSON.stringify(items);b.select();try{await navigator.clipboard.writeText(b.value);say('Backup copied')}catch(e){say('Copy the selected text yourself.')}};
+$('#copy').onclick=async()=>{const b=$('#box');b.value=JSON.stringify(items);b.select();try{await navigator.clipboard.writeText(b.value);backedUp();say('Backup copied')}catch(e){say('Copy the selected text yourself.')}};
 let armed=false;
 $('#restore').onclick=()=>{let d;try{d=JSON.parse($('#box').value);if(!Array.isArray(d)||!d.every(i=>i&&i.id&&i.date))throw 0}catch(e){return say('That is not a valid backup.')}
  if(!armed){armed=true;return say('This replaces all current items. Tap restore again to confirm.')}
- armed=false;items=d;canSave=true;save('Backup restored')};
+ armed=false;reset();items=d;canSave=true;save('Backup restored')};
+function setPhoto(p){photo=p;const v=$('#preview');v.hidden=$('#nophoto').hidden=!p;if(p)v.src=p;else $('#photo').value=''}
+$('#nophoto').onclick=()=>setPhoto('');
+$('#photo').onchange=e=>{const file=e.target.files[0];if(!file)return;const img=new Image(),url=URL.createObjectURL(file);
+ img.onload=()=>{const k=Math.min(1,480/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);setPhoto(c.toDataURL('image/jpeg',.6));URL.revokeObjectURL(url)};
+ img.onerror=()=>say('Photo could not be read.');img.src=url};
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();a.remove()}
+function backedUp(){put('crate-backup',Date.now());draw()}
+$('#dl').onclick=()=>{download('crate-backup-'+today()+'.json',JSON.stringify(items),'application/json');backedUp()};
+$('#file').onchange=async e=>{const file=e.target.files[0];if(!file)return;$('#box').value=await file.text();e.target.value='';say('Backup loaded. Tap restore.')};
+$('#csv').onclick=()=>{const cell=v=>{v=String(v??'');if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
+ const rows=[['ID','Type','Title','Artist','Condition','Cost','Price','Date in','Date sold','Sold for'],...items.map(i=>[i.id,i.type,i.title,i.artist,i.cond,i.cost,i.price,i.date,i.sold,i.got])];
+ download('crate-stock-'+today()+'.csv','\ufeff'+rows.map(x=>x.map(cell).join(',')).join('\r\n'),'text/csv;charset=utf-8')};
+$('#lang').onclick=()=>{lang=lang==='ar'?'en':'ar';put('crate-lang',lang);$('#submit').textContent=t(editId?'Save changes':'Add item');say('');translate();draw()};
+translate();$('#submit').textContent=t('Add item');
 draw();
+$('#wlang').onclick=()=>$('#lang').click();
+$('#start').onclick=()=>$('#welcome').close();
+if(!get('crate-welcome')){$('#welcome').showModal();put('crate-welcome','1')}
 </script>
 </body>
 </html>
